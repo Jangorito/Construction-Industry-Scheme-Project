@@ -1,9 +1,10 @@
 namespace CisCompliance.Core.Abstractions;
 
-// Plain bytes/strings in, string JSON out, same discipline as
-// IClassificationModelClient: no OpenAI SDK types (BinaryData,
-// ChatMessageContentPart, etc) leak into Core, only the Infrastructure
-// implementation knows those exist.
+// Summary:
+// Interface defining contract for an extraction model client sending
+//  prompt payloads (uploaded invoice file) to an extraction model and 
+//  receiving structured JSON responses. 
+//  
 public interface IExtractionModelClient
 {
     Task<string> GetExtractionCompletionAsync(

@@ -4,11 +4,13 @@ namespace CisCompliance.Core.Abstractions;
 
 // Summary:
 
+// Defines the contract for a repository that manages invoice data, 
+//  including saving, retrieving, and overriding invoice lines.
+// GetbyIdAsync and OverrideLineAsync return null (not an exception) 
+//  when an invoice or line doesn't exist because an interface (in Core) 
+//  should not be concerned with HTTP status codes. Controllers 
+//  translate null results into HTTP 404 responses.
 
-
-// GetByIdAsync/OverrideLineAsync return null (not an exception) when an
-// invoice or line doesn't exist, so Core stays free of any HTTP-status
-// concept. InvoicesController is what turns a null into a 404.
 public interface IInvoiceRepository
 {
     Task SaveAsync(

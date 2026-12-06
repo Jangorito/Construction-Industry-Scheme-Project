@@ -5,6 +5,7 @@ using OpenAI.Chat;
 
 namespace CisCompliance.Infrastructure.OpenAi;
 
+
 // Reuses the same ChatClient singleton registered for classification.
 // gpt-4o-mini already supports both PDF file input and image input in
 // Chat Completions, so no second model or second client registration is
