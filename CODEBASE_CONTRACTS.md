@@ -15,12 +15,22 @@ Pairs (or chains) of files that **must agree** with each other. When one side ch
 
 | # | These must agree… | …on | If they don't | Guarded by | Status |
 |---|---|---|---|---|---|
-| 1 | `ClassificationSchemaBuilder` ↔ `ModelResponseDto` | JSON field names: `line_id`, `reasoning`, `rule_ids`, `confidence`, `label` | The AI writes one name, the DTO reads another, so that field silently comes back empty | Nothing automatic | ✅ |
+| 1 | `ClassificationSchemaBuilder` ↔ `ModelResponseDto` | JSON field names: `line_id`, `reasoning`, `rule_ids`, `confidence`, `label` | Parsing doesn't fail: the mismatched field just comes back `null` (.NET 8 default). E.g. `rule_ids` → `RuleIds` is null → `CitationResolver` crashes looping over it → uncaught → **500**, not a clean 502 | `ClassificationSchemaBuilderTests` hard-codes the schema names, so renaming on the **schema** side fails a test. Renaming on the **DTO** side only is not caught | ✅ |
 | 2 | Schema `enum` values ↔ `ParseLabel` / `ParseConfidence` (in `ClassificationService`) ↔ `ClassificationLabel` / `ConfidenceLevel` enums | Allowed values: `Construction`/`Services`, `high`/`low` | AI's answer is rejected with `ClassificationModelException`, so the caller gets a 502 | `ClassificationServiceTests` (partly) | ✅ |
 | 3 | `cis_rules_index.json` → `RulesData.RuleIds` → schema `rule_ids` enum → `RulesData.RulesById` → `CitationResolver` | The set of valid rule IDs | AI can't cite a real rule, or cites one that won't resolve (`Resolved=false`) | `CitationResolverTests` | ✅ |
 | 4 | `cis_rules.md` → `RulesData.RulesText` → `{rules_text}` in `ClassificationPrompt` | The rules the AI actually reads | AI classifies without (or with outdated) rules | Nothing automatic | ✅ |
 | 5 | Schema field **order** ↔ `ClassificationSchemaBuilderTests` | `reasoning` comes **before** `label` | Label is committed before any reasoning, so the reasoning becomes decorative | `ClassificationSchemaBuilderTests` | ✅ |
 | 6 | `ClassificationPrompt` wording ↔ POC validated test set | Exact prompt text (validated at 95.7%) | Behaviour silently changes; accuracy unknown until re-tested | Only re-running the POC | ✅ |
+
+## Backend: extraction pipeline (reading an uploaded invoice)
+
+| # | These must agree… | …on | If they don't | Guarded by | Status |
+|---|---|---|---|---|---|
+| 18 | `InvoiceExtractionSchemaBuilder` ↔ `ExtractionResponseDto` | JSON field names: `invoice_number`, `supplier`, `customer`, `date`, `line_items` → `description`, `amount_gbp` | Same as #1: the mismatched field comes back `null` instead of an error | Nothing automatic (no schema test for extraction) | ✅ |
+| 19 | Schema `["string","null"]` ↔ DTO `string?` ↔ `InvoiceExtractionPrompt` ("return null rather than guess") ↔ `InvoiceExtractionService` fallbacks | Number, customer and date may be "not found" (null), and each null has a defined outcome: missing number → generated `EXT-…` ID; missing customer/supplier → "Unknown customer/supplier"; missing or invalid date → **hard fail** (`InvoiceExtractionException`) | Either the AI invents values to fill the gap, or a null crashes later with no clear message | Prompt wording + service checks | ✅ |
+| 20 | `InvoiceExtractionPrompt` ("never fabricate an invoice number") ↔ `InvoiceId` is the primary key (`CisComplianceDbContext`) ↔ `EfInvoiceRepository.SaveAsync` replaces an invoice with the same ID | An invented number must never collide with a real one | A made-up number that matches a real invoice **silently overwrites that real record, including its human overrides** (audit trail lost) | Prompt wording only; `EXT-` prefix makes generated IDs recognisable | ✅ |
+| 21 | `InvoiceExtractionService` creates line IDs (`{invoiceId}-L1`, `-L2`…) ↔ classification joins by `LineId` (#7) | The AI is never asked for line IDs; the service makes them | Without them, classify and save can't match answers to lines | The compiler (`InvoiceLineItemRequest` needs a LineId) | ✅ |
+| 22 | Extraction schema `amount_gbp: "number"` ↔ DTO `decimal AmountGbp` ↔ prompt ("amount exactly as printed, no rounding") | Amounts copied exactly, stored as exact decimals | Pennies drift, or the AI "tidies" amounts | Prompt wording + `decimal` type | ✅ |
 
 ## Backend: data flow between steps
 
@@ -82,6 +92,48 @@ The "manager" method. Input: an `InvoiceClassificationRequest`. Output: an `Invo
 
 **One-line version:** load rules → build prompt + invoice message + schema → call AI → parse → for every submitted line: find answer (or fail), resolve citations, check label/confidence → return result.
 
+### `InvoiceExtractionService.ExtractAsync`: step by step
+
+The "manager" for reading an uploaded invoice. Called by `ExtractController` (the entry point). Input: the file (`fileBytes`, `mediaType`, `fileName`). Output: an `InvoiceClassificationRequest`, ready to send to classify. **Saves nothing.**
+
+1. **Build the answer template (schema).** `InvoiceExtractionSchemaBuilder.Build()` takes no parameters, because the fields never change. `invoice_number`, `customer` and `date` are typed `["string","null"]`, so the AI can say "not found" (strict mode makes every field required, so "missing" is written as `null`).
+
+2. **Call the AI with the file.** `_modelClient.GetExtractionCompletionAsync(SystemPrompt, UserInstruction, fileBytes, mediaType, fileName, schema, SchemaName)` (via `IExtractionModelClient`, really `OpenAiExtractionModelClient`). The prompts are fixed constants from `InvoiceExtractionPrompt`: no `{rules_text}`, because this job is reading a document, not applying CIS rules. It returns the AI's reply as **raw text**.
+
+3. **Parse the reply into a DTO.** `JsonSerializer.Deserialize<ExtractionResponseDto>(raw)`.
+   - Doesn't fit the shape (`JsonException`) → throw `InvoiceExtractionException`.
+   - Comes back `null` → throw `InvoiceExtractionException` ("empty response").
+
+4. **Check there's something to classify.** No line items → throw `InvoiceExtractionException` ("did not contain any recognizable invoice line items").
+
+5. **Check the date: hard fail if missing or invalid.** Must be present and a real `yyyy-MM-dd` date (`DateOnly.TryParseExact`). Otherwise throw. **Why not just use today's date?** The date drives sort order and dashboard totals; a made-up date would quietly corrupt them with nothing to show it's wrong. Failing loudly beats being quietly wrong.
+
+6. **Fill the gaps that are safe to fill.**
+   - **Invoice number** missing → generate `EXT-{yyyyMMddHHmmss}-{6 random chars}`. The `EXT-` prefix shows at a glance it wasn't read off the document. (Never let the AI invent one: a fake number matching a real invoice would overwrite it. See contract #20.)
+   - **Supplier / customer** blank → `"Unknown supplier"` / `"Unknown customer"`. These are only cosmetic if wrong.
+
+7. **Create the line IDs.** Each line becomes `new InvoiceLineItemRequest("{invoiceId}-L{n}", description, amount)`. The AI is never asked for line IDs. These are the keys classify and save will join on (contract #21).
+
+8. **Return the request.** `new InvoiceClassificationRequest(invoiceId, supplier, customer, date, lineItems)`. This is exactly the shape `POST /api/classify` accepts, so the frontend can send it straight on.
+
+**One-line version:** schema → call AI with file → parse → no lines or bad date = fail → fill safe gaps (EXT- ID, "Unknown…") → create line IDs → return a request ready for classify.
+
+**Fail vs fill, the rule behind step 5–6:** fill a gap only when a wrong value is harmless and visibly marked (`EXT-`, "Unknown…"). Fail when a wrong value would silently corrupt something downstream (date).
+
+---
+
+## HTTP status codes in this app
+
+| Code | Means | In this app |
+|---|---|---|
+| **200** OK | worked | normal responses |
+| **400** Bad Request | *you* (the caller) sent something bad | no line items; blank override reason |
+| **404** Not Found | the thing you asked for doesn't exist | wrong invoice or line ID (repository returns `null` → controller `NotFound()`) |
+| **500** Internal Server Error | *our* code broke unexpectedly | an uncaught crash, e.g. a schema/DTO name mismatch crashing `CitationResolver` |
+| **502** Bad Gateway | an *outside service* failed or gave junk | OpenAI down, or an unusable AI answer (`ClassificationModelException` → caught in `ClassifyController`) |
+
+**Rule of thumb:** 4xx = the caller's fault, 5xx = ours. 502 specifically means "something we depend on let us down".
+
 ---
 
 ## Domain logic to know well
@@ -119,3 +171,5 @@ Not file-to-file contracts, but the CIS reasoning the code is built around. Expe
 4. The AI returns 3 classifications for a 4-line invoice. Which file notices, and what status code does the caller get?
 5. `ExtractController` is changed to return a different shape. What else breaks?
 6. An invoice has 3 groundworks lines and a 4th line "Installation of illuminated shopfront signage, unit 12". Construction or Services, and why? What if line 4 said "…as part of the wider car park redevelopment contract"?
+7. An uploaded PDF has no invoice number, and the AI ignores its instructions and invents `KGC-3301`, which already exists in the database with a human override on line 2. What happens to the real record?
+8. An uploaded invoice has no date printed on it. What does the caller get, and why didn't the developer just use today's date?

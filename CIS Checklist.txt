@@ -4,7 +4,7 @@ Backend (src/api)
 ✅ Core/Models: records: RuleCitation, RuleDefinition, RulesData, InvoiceLineItemRequest, InvoiceClassificationRequest, LineItemClassification, InvoiceClassificationResult, StoredLineItemClassification, StoredInvoice, OverrideLineRequest
 ✅ Core/Exceptions + Core/Abstractions: the 2 exceptions, then the 6 interfaces
 ✅ Core/Classification: CitationResolver, ModelResponseDto, ClassificationSchemaBuilder, ClassificationPrompt, ClassificationService
-Core/Extraction: ExtractionResponseDto, InvoiceExtractionSchemaBuilder, InvoiceExtractionPrompt, InvoiceExtractionService
+✅ Core/Extraction: ExtractionResponseDto, InvoiceExtractionSchemaBuilder, InvoiceExtractionPrompt, InvoiceExtractionService
 Infrastructure/Rules: RulesRepositoryOptions, RulesIndexFileDto, FileRulesRepository (+ cis_rules_index.json)
 Infrastructure/OpenAi: OpenAiOptions, OpenAiClassificationModelClient, OpenAiExtractionModelClient
 Infrastructure/Persistence: the 3 entities, CisComplianceDbContext, EfInvoiceRepository, CisComplianceDbSeeder, InvoiceSeedData; skim the Migrations

@@ -5,11 +5,6 @@ using CisCompliance.Core.Models;
 
 namespace CisCompliance.Core.Classification;
 
-// Orchestrates a classification request: load rules, build the prompt and
-// schema, call the model, deserialize its answer, resolve citations. Mirrors
-// classify.py's per-invoice loop in main(), minus the ground-truth scoring
-// (there is no ground truth for a real production request).
-
 // Summary:
 // ClassificationService is the main entry point for classifying an invoice.
 // The input is an InvoiceClassificationRequest and the output is an

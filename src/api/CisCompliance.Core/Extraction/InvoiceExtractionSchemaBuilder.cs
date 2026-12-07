@@ -2,16 +2,12 @@ using System.Text.Json.Nodes;
 
 namespace CisCompliance.Core.Extraction;
 
-// Unlike ClassificationSchemaBuilder, property order here is NOT
-// load-bearing. The classification schema's reasoning-before-label order
-// matters because the model works through a genuine multi-step reasoning
-// procedure and must not commit to an answer before reasoning it out.
-// Extraction has no equivalent reasoning step, it's direct transcription of
-// text/numbers already visible on the document, so there's no "commit
-// early, justify late" failure mode to guard against here. Any property
-// order would behave identically. Still built with JsonObject rather than
-// a serialized POCO for consistency with the rest of this layer, not
-// because order matters this time.
+// Summary:
+// Builds the strict JSON template for the AI's "read this invoice" reply.
+// Similar to ClassificationSchemaBuilder, but for extraction. Build() 
+//  has no parameters because the schema is fixed, it just needs to
+//  extract the invoice number, supplier, customer, date and line items.  
+
 public static class InvoiceExtractionSchemaBuilder
 {
     public const string SchemaName = "cis_invoice_extraction";

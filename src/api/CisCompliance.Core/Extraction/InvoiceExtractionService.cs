@@ -9,6 +9,22 @@ namespace CisCompliance.Core.Extraction;
 // Orchestrates a single extraction: build prompt/schema, call the model,
 // deserialize, apply fallback rules, return the same InvoiceClassificationRequest
 // shape ClassifyController already accepts.
+
+// Summary:
+// InvoiceExtractionService is the manager for extracting invoice data from
+//  a document. The input is a file (PDF or image) and the output is an 
+//  InvoiceClassificationRequest.
+// 1. Build the schema for the model's response (required fields, types...)
+// 2. Call the model with the prompt, message and schema and get the raw
+//    JSON response
+// 3. Parse the reply into a DTO (Data Transfer Object), so text -> C#
+// 4. Validate the DTO, apply fallback rules for missing fields and convert
+//    to the InvoiceClassificationRequest shape ClassifyController already
+//    accepts. 
+
+// Missing date is a hard failure, because a fabricated date could silently
+//  corrupt downstream data (sort order, dashboard aggregates) whereas 
+//  missing customer pertains only to cosmetic display.
 public sealed class InvoiceExtractionService : IInvoiceExtractionService
 {
     private const string DateFormat = "yyyy-MM-dd";
@@ -27,7 +43,8 @@ public sealed class InvoiceExtractionService : IInvoiceExtractionService
 
         var raw = await _modelClient.GetExtractionCompletionAsync(
             InvoiceExtractionPrompt.SystemPrompt, InvoiceExtractionPrompt.UserInstruction,
-            fileBytes, mediaType, fileName, schema, InvoiceExtractionSchemaBuilder.SchemaName, cancellationToken);
+            fileBytes, mediaType, fileName, schema, 
+            InvoiceExtractionSchemaBuilder.SchemaName, cancellationToken);
 
         ExtractionResponseDto? parsed;
         try

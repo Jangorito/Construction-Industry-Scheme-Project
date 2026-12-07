@@ -1,8 +1,15 @@
 namespace CisCompliance.Core.Extraction;
 
-// Fully static, unlike ClassificationPrompt: extraction has no rules doc or
-// prior invoice data to interpolate per request, so there's no
-// BuildSystemPrompt(...) method here, just the constants.
+// Summary:
+// Fixed instructions for reading and invoice file. There's no {rules_text}
+//  like ClassificationPrompt because the job is reading a document, not
+//  applying a set of rules. 
+// Key rule: if the invoice_number, customer, or date are not clearly shown
+//  on the document, return null for that field rather than guessing or
+//  inventing one. This is important for invoice_number because a 
+//  fabricated invoice number matching a real invoice could silently
+//  overwrite that real record.  
+
 public static class InvoiceExtractionPrompt
 {
     public const string SystemPrompt = """

@@ -2,10 +2,18 @@ using System.Text.Json.Serialization;
 
 namespace CisCompliance.Core.Extraction;
 
-// Wire shape of the model's raw extraction JSON, internal-only, used inside
-// InvoiceExtractionService before mapping to the public
-// InvoiceClassificationRequest. Nullable fields mirror the schema's
-// nullable unions, see InvoiceExtractionSchemaBuilder.
+// Summary:
+// Record type that matches OpenAI's JSON response for extraction reply.
+// InvoiceExtractionService deserializes the raw JSON into this type, before
+//  copying the values into the proper model.
+// InvoiceExtractionService: raw text → this DTO → checked →
+//  InvoiceClassificationRequest.
+// InvoiceNumber, Customer and Date are nullable because the model may not
+//  extract them - anti-hallucination
+// Date is string because the model may return whatever but the service
+//  layer validates it and converts to DateOnly. 
+
+
 internal sealed record ExtractionResponseDto(
     [property: JsonPropertyName("invoice_number")] string? InvoiceNumber,
     [property: JsonPropertyName("supplier")] string Supplier,
