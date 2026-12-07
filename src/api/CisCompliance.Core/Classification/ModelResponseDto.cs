@@ -2,12 +2,18 @@ using System.Text.Json.Serialization;
 
 namespace CisCompliance.Core.Classification;
 
-// Wire shape of the model's raw JSON response, used only inside
-// ClassificationService to deserialize before mapping to the public
-// LineItemClassification model. Confidence/Label stay plain strings here
-// rather than the public enums, deserialization is mapped explicitly in
-// ClassificationService so an unexpected value fails loudly with a clear
-// message instead of a JsonException pointing at the wrong layer.
+// Summary:
+// Record type that matches OpenAI's JSON response for classification models.
+// ClassificationService deserializes the raw JSON into this type, before
+//  copying the values into the proper model.
+// ClassificationService: raw text → this DTO → checked →
+//  LineItemClassification.
+// Confidence & Label are strings so unexpeted values can be parsed then
+//  fail loudly at the service layer instead of blaming the JSON 
+//  deserializer.
+// Private because nothing outside of Core should depend on the model's raw
+//  JSON response shape
+
 internal sealed record ModelResponseDto(
     [property: JsonPropertyName("line_items")] IReadOnlyList<ModelLineItemDto> LineItems);
 

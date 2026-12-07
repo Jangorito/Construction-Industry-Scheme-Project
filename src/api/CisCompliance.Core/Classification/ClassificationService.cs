@@ -9,6 +9,33 @@ namespace CisCompliance.Core.Classification;
 // schema, call the model, deserialize its answer, resolve citations. Mirrors
 // classify.py's per-invoice loop in main(), minus the ground-truth scoring
 // (there is no ground truth for a real production request).
+
+// Summary:
+// ClassificationService is the main entry point for classifying an invoice.
+// The input is an InvoiceClassificationRequest and the output is an
+//  InvoiceClassificationResult
+// 1. Load the rules from the repository
+// 2. Build the system prompt (the rules and how to use them) and user
+//    message (the invoice to classify) for the model
+// 3. Build the JSON schema that the model must follow in its response
+//    (required fields, reasoning before label, allowed rule_ids, labels
+//    and confidence values)
+// 4. Call the model with the prompt, message and schema and get the raw
+//    JSON response
+// 5. Parse the reply into a DTO (Data Transfer Object), so text -> C#
+// 6. Index the AI's reply by line_id so each line can be looked up
+// 7. Loop over the requested line items (not the AI's reply, which may
+//    be missing lines) and for each line:
+//      a. Look up the AI's reply for that line_id, throw if missing
+//      b. Resolve the citations for the rule_ids returned by the model
+//      c. Create a LineItemClassification with the AI's reasoning, label,
+//         confidence and the resolved citations
+
+// Succinctly:
+// load rules → build prompt + invoice message + schema → call AI → parse
+//  → for every submitted line: find answer (or fail), resolve citations,
+//  check label/confidence → return result.
+
 public sealed class ClassificationService : IClassificationService
 {
     private readonly IRulesRepository _rulesRepository;

@@ -21,6 +21,20 @@ namespace CisCompliance.Core.Classification;
 // a documented guarantee, whereas reflection-based member order on a
 // serialized type is an implementation detail, not a contract. See
 // ClassificationSchemaBuilderTests for the test that guards this ordering.
+
+
+// Summary:
+// The JSON Schema is a strict template for the AI's answer. It enforces the
+//  the fact that the model's reply is JSON and stipulates the exact fields
+//  and types that must be present.
+// RuleIDs are taken from the RulesData.RuleIds dictionary and becomes the
+//  list of  allowed values for the rule_ids field. The model can only
+//  return rule_ids that are in the schema.
+// This forms the first layer of citation safety.
+
+// The field names here must match the property names in ModelResponseDto
+//  exactly. The schema tells the model what to write and the DTO tells
+//  the service how to read it. 
 public static class ClassificationSchemaBuilder
 {
     public const string SchemaName = "cis_line_item_classification";
@@ -61,6 +75,7 @@ public static class ClassificationSchemaBuilder
                     {
                         ["type"] = "string",
                         ["enum"] = new JsonArray(ruleIds.Select(id => JsonValue.Create(id)).ToArray()),
+                        // the enum means allowed values and uses the ruleIds list
                     },
                 },
                 ["confidence"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("high", "low") },

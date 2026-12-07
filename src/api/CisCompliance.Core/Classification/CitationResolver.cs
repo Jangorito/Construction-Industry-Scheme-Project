@@ -2,13 +2,13 @@ using CisCompliance.Core.Models;
 
 namespace CisCompliance.Core.Classification;
 
-// Ported from resolve_citations() in classify.py. Turns a list of rule ids
-// the model cited into the real HMRC source info behind each one, by
-// looking it up in the rules index rather than trusting anything the model
-// said about where the rule came from. An id that doesn't resolve (should
-// be structurally unreachable given the schema's enum constraint, but
-// checked anyway in case that constraint is ever relaxed) is kept in the
-// output with Resolved=false so it stays visible, not dropped.
+// Summary:
+// CitationResolver is a static class because its pure calculation.
+// The calculation it does is: look for each ruleId in the rulesById
+//  dictionary, if it's found, return true and populate the RuleCitation 
+//  list with the rule's source info, if not found, return false and
+//  populate the RuleCitation list with nulls for the source info.
+
 public static class CitationResolver
 {
     public static IReadOnlyList<RuleCitation> Resolve(
