@@ -50,6 +50,8 @@ Pairs (or chains) of files that **must agree** with each other. When one side ch
 | 12 | Repository returns `null` ↔ controller `NotFound()` | "Not found = null", not an exception | Caller gets a 500 instead of a clean 404 | Nothing automatic | ✅ |
 | 13 | `ClassificationModelException` (thrown in client + service) ↔ `ClassifyController` catch | One shared error type for "the AI step failed" | AI failures become vague 500s, not 502 | Nothing automatic | ✅ |
 | 14 | `IClassificationModelClient` / `IExtractionModelClient` ↔ OpenAI SDK | Interfaces use plain strings/bytes; only the OpenAi*Client classes touch SDK types | Core becomes dependent on OpenAI; switching to Azure means editing Core | Code review | ✅ |
+| 23 | `appsettings.json` "Rules" section ↔ `RulesRepositoryOptions` property names (`RulesMarkdownPath`, `RulesIndexPath`) | Exact key names; bound by `GetSection("Rules").Bind(...)` in `InfrastructureServiceCollectionExtensions` | A typo leaves the path empty, so loading the rules fails at the first classification | Nothing automatic | ✅ |
+| 24 | `AddSingleton<IRulesRepository, FileRulesRepository>` ↔ `Lazy<Task<RulesData>>` cache in `FileRulesRepository` | One instance for the whole app run, so rules are read once on first use and reused | Editing `cis_rules.md` while running has **no effect until restart**. A **failed** first load (missing file) is cached too, so every later request fails until restart, even after the file is fixed | Nothing automatic | ✅ |
 
 ## Backend ↔ outside world (formats)
 
@@ -155,7 +157,7 @@ Not file-to-file contracts, but the CIS reasoning the code is built around. Expe
 ## Coming up (add as we reach them)
 
 - 🔜 Entities ↔ `CisComplianceDbContext` ↔ Migrations (chunk 8)
-- 🔜 `appsettings.json` keys ↔ `OpenAiOptions` / `RulesRepositoryOptions` (chunks 6, 7, 9)
+- 🔜 `appsettings.json` keys ↔ `OpenAiOptions` (chunks 7, 9). Rules side done: see #23
 - 🔜 Controller routes ↔ Angular `*-api.service.ts` URLs (chunks 10, 13)
 - 🔜 C# `StoredInvoice` ↔ Angular `stored-invoice.model.ts` (chunk 13)
 - 🔜 `app.routes.ts` ↔ feature components ↔ `routerLink`s (chunks 12, 15)
@@ -173,3 +175,5 @@ Not file-to-file contracts, but the CIS reasoning the code is built around. Expe
 6. An invoice has 3 groundworks lines and a 4th line "Installation of illuminated shopfront signage, unit 12". Construction or Services, and why? What if line 4 said "…as part of the wider car park redevelopment contract"?
 7. An uploaded PDF has no invoice number, and the AI ignores its instructions and invents `KGC-3301`, which already exists in the database with a human override on line 2. What happens to the real record?
 8. An uploaded invoice has no date printed on it. What does the caller get, and why didn't the developer just use today's date?
+9. The app starts with `cis_rules.md` missing. You notice, put the file back, and try again. Does classification work now? Why or why not, and what fixes it?
+10. Someone edits a rule's wording in `cis_rules.md` while the app is running. When does the AI start using the new wording?

@@ -2,10 +2,11 @@ using System.Text.Json.Serialization;
 
 namespace CisCompliance.Infrastructure.Rules;
 
-// Matches cis_rules_index.json verbatim (snake_case keys, as written by the
-// POC). Internal: FileRulesRepository maps this into the Core-owned
-// RuleDefinition/RulesData types, nothing outside this project sees the
-// file's raw shape.
+// Summary:
+// RulesIndexFileDto is the deserialized shape of cis_rules_index.json. 
+// This lives in Infrastructure because it is only used by
+//  FileRulesRepository, which is the only class that reads the file. It
+//  converts each entry into Core's RuleDefinition so Core never sees it.
 internal sealed record RulesIndexFileDto(
     [property: JsonPropertyName("rules")] IReadOnlyList<RulesIndexRuleDto> Rules);
 

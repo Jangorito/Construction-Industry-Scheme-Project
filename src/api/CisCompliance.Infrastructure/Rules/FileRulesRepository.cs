@@ -15,6 +15,21 @@ namespace CisCompliance.Infrastructure.Rules;
 // files twice, and rather than eager loading in the constructor so a
 // missing/malformed file surfaces as a failed request, not a crash at
 // startup before anyone has asked for anything.
+
+// Summary:
+// Initialise the repository with the paths to the rules files, then call
+//  LoadAsync() to read them into memory:
+//   cis_rules.md → RulesData.RulesText
+//   cis_rules_index.json → RulesData.RuleIds + RulesData.RulesById 
+// The rules are read once and cached for the app's lifetime (until it
+//  restarts)
+// LoadFromDiskAsync():
+// 1. Reads the rules markdown and the rules index JSON from disk
+// 2. Deserializes the index JSON into RulesIndexFileDto
+// 3. Builds a list of rule IDs and a dictionary of RuleDefinitions by ID,
+//    these are the objects Core can see. The DTO is now discarded.
+// 4. Returns a RulesData object that contains the rules text, rule IDs and
+//    dictionary
 public sealed class FileRulesRepository : IRulesRepository
 {
     private readonly RulesRepositoryOptions _options;

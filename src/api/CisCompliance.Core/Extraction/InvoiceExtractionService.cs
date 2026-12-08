@@ -6,9 +6,6 @@ using CisCompliance.Core.Models;
 
 namespace CisCompliance.Core.Extraction;
 
-// Orchestrates a single extraction: build prompt/schema, call the model,
-// deserialize, apply fallback rules, return the same InvoiceClassificationRequest
-// shape ClassifyController already accepts.
 
 // Summary:
 // InvoiceExtractionService is the manager for extracting invoice data from

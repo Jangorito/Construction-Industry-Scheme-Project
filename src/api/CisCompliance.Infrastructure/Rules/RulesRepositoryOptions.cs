@@ -1,8 +1,10 @@
 namespace CisCompliance.Infrastructure.Rules;
 
-// Paths are resolved to absolute paths by InfrastructureServiceCollectionExtensions
-// at registration time (using the host's content root), so this class library
-// never needs an ASP.NET-specific type like IWebHostEnvironment to find its files.
+
+// Summary:
+// The settings for where the two rules files are located, filled from the
+// Rules section of the appsettings.json file. Read by FileRulesRepository
+
 public sealed class RulesRepositoryOptions
 {
     public string RulesMarkdownPath { get; set; } = string.Empty;
