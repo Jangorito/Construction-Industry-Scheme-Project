@@ -5,10 +5,18 @@ using OpenAI.Chat;
 
 namespace CisCompliance.Infrastructure.OpenAi;
 
-// Ported from call_model() in classify.py. This is the only file in the
-// solution that references the OpenAI SDK's BinaryData/ChatMessage/
-// ClientResultException types, everything else talks to
-// IClassificationModelClient's plain-string interface instead.
+// Summary:
+// OpenAiClassificationModelClient is the implementation of 
+//  IClassificationModelClient that uses the OpenAI SDK to
+//  call the OpenAI API. It sends system + user messages with 0 Temp and
+//  returns the raw reply text. 
+// GetClassificationCompletionAsync() is called from the
+//  ClassificationService.
+// The constructor takes a ChatClient instead of creating one for dependency
+//  injection: This class doesn't need to know the API key or model, those
+//  are set in the ChatClientOptions when the singletonChatClient is
+//  created in InfrastructureServicesExtensions. 
+
 public sealed class OpenAiClassificationModelClient : IClassificationModelClient
 {
     private readonly ChatClient _chatClient;

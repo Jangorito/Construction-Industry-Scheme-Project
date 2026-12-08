@@ -52,6 +52,10 @@ Pairs (or chains) of files that **must agree** with each other. When one side ch
 | 14 | `IClassificationModelClient` / `IExtractionModelClient` ↔ OpenAI SDK | Interfaces use plain strings/bytes; only the OpenAi*Client classes touch SDK types | Core becomes dependent on OpenAI; switching to Azure means editing Core | Code review | ✅ |
 | 23 | `appsettings.json` "Rules" section ↔ `RulesRepositoryOptions` property names (`RulesMarkdownPath`, `RulesIndexPath`) | Exact key names; bound by `GetSection("Rules").Bind(...)` in `InfrastructureServiceCollectionExtensions` | A typo leaves the path empty, so loading the rules fails at the first classification | Nothing automatic | ✅ |
 | 24 | `AddSingleton<IRulesRepository, FileRulesRepository>` ↔ `Lazy<Task<RulesData>>` cache in `FileRulesRepository` | One instance for the whole app run, so rules are read once on first use and reused | Editing `cis_rules.md` while running has **no effect until restart**. A **failed** first load (missing file) is cached too, so every later request fails until restart, even after the file is fixed | Nothing automatic | ✅ |
+| 25 | `OpenAiOptions.ApiKey` ↔ `dotnet user-secrets` (dev, linked by `UserSecretsId` in `CisCompliance.Api.csproj`) / `OPENAI__ApiKey` env var (elsewhere) ↔ blank-key check in `InfrastructureServiceCollectionExtensions` | The key is **never** in `appsettings.json` (it's in git). Config sources are merged: model from appsettings, key from secrets/env | Key committed to git = leaked secret. Key missing = clear "OpenAI:ApiKey is not configured" error on the **first** classify/extract call (not at app start) | The blank-key check | ✅ |
+| 26 | `OpenAiOptions.Model` (`gpt-4o-mini`) ↔ the 95.7% validated accuracy figure (POC) | The model the accuracy was measured on | Changing the model silently invalidates the accuracy figure, same as changing the prompt (#6) | Only re-running the POC | ✅ |
+| 27 | Allowed file types in `OpenAiExtractionModelClient` (`application/pdf`, `image/png`, `image/jpeg`) ↔ what the Angular upload screen and `ExtractController` let through | The same set of accepted types | Users can pick a file (e.g. .docx, HEIC) that's only rejected deep in the backend with `InvoiceExtractionException` | Nothing automatic | ✅ / 🔜 verify Angular + controller side (chunks 10, 15) |
+| 28 | `ChatMessageContentPart.CreateFilePart` (marked `[Experimental("OPENAI001")]`, warning silenced by `#pragma`) ↔ OpenAI SDK package version | The experimental API keeping its current shape | A future SDK upgrade may change or remove it, so PDF extraction stops compiling | The compiler (on upgrade) | ✅ |
 
 ## Backend ↔ outside world (formats)
 
@@ -157,7 +161,7 @@ Not file-to-file contracts, but the CIS reasoning the code is built around. Expe
 ## Coming up (add as we reach them)
 
 - 🔜 Entities ↔ `CisComplianceDbContext` ↔ Migrations (chunk 8)
-- 🔜 `appsettings.json` keys ↔ `OpenAiOptions` (chunks 7, 9). Rules side done: see #23
+- ✅ `appsettings.json` keys ↔ options classes: Rules (#23) and OpenAI (#25, #26) done; see the binding itself in chunk 9
 - 🔜 Controller routes ↔ Angular `*-api.service.ts` URLs (chunks 10, 13)
 - 🔜 C# `StoredInvoice` ↔ Angular `stored-invoice.model.ts` (chunk 13)
 - 🔜 `app.routes.ts` ↔ feature components ↔ `routerLink`s (chunks 12, 15)
@@ -177,3 +181,5 @@ Not file-to-file contracts, but the CIS reasoning the code is built around. Expe
 8. An uploaded invoice has no date printed on it. What does the caller get, and why didn't the developer just use today's date?
 9. The app starts with `cis_rules.md` missing. You notice, put the file back, and try again. Does classification work now? Why or why not, and what fixes it?
 10. Someone edits a rule's wording in `cis_rules.md` while the app is running. When does the AI start using the new wording?
+11. A new developer clones the repo onto a fresh PC and runs the app. The dashboard loads fine, but the first upload fails. What's the error and what did they forget?
+12. A user uploads an iPhone photo of an invoice (HEIC format). Where exactly does it get rejected, and with what exception?

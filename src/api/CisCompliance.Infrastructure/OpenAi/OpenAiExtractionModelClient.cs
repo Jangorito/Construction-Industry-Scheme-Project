@@ -12,6 +12,15 @@ namespace CisCompliance.Infrastructure.OpenAi;
 // needed, just a different call shape. This is the only file that
 // references the OpenAI SDK's multimodal content-part types, same
 // discipline as OpenAiClassificationModelClient.
+
+// Summary:
+// OpenAiExtractionModelClient is the implementation of 
+//  IExtractionModelClient that uses the OpenAI SDK to call the OpenAI API.
+//  It sends system and a user message composed of text + file content,
+//  with 0 Temp and returns the raw reply text. It only supports PDF and
+//  high-detail PNG/JPEG image input. For the images, high detail is used
+//  because precision is key in invoice OCR tasks. Any other media type is
+//  rejected with an exception.
 public sealed class OpenAiExtractionModelClient : IExtractionModelClient
 {
     private readonly ChatClient _chatClient;

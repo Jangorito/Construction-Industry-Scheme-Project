@@ -1,5 +1,10 @@
 namespace CisCompliance.Infrastructure.OpenAi;
 
+// Summary:
+// The settings for the OpenAI API, filled from the OpenAi section of the
+//  appsettings.json file. Of course, key is missing from appsettings.json
+//  because it comes from dotnet user-secrets. Read by 
+//  InfrastuctureServicesExtensions
 public sealed class OpenAiOptions
 {
     // Deliberately no default. A blank key must fail fast at startup, not
