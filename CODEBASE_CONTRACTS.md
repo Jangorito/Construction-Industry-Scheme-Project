@@ -57,12 +57,24 @@ Pairs (or chains) of files that **must agree** with each other. When one side ch
 | 27 | Allowed file types in `OpenAiExtractionModelClient` (`application/pdf`, `image/png`, `image/jpeg`) ↔ what the Angular upload screen and `ExtractController` let through | The same set of accepted types | Users can pick a file (e.g. .docx, HEIC) that's only rejected deep in the backend with `InvoiceExtractionException` | Nothing automatic | ✅ / 🔜 verify Angular + controller side (chunks 10, 15) |
 | 28 | `ChatMessageContentPart.CreateFilePart` (marked `[Experimental("OPENAI001")]`, warning silenced by `#pragma`) ↔ OpenAI SDK package version | The experimental API keeping its current shape | A future SDK upgrade may change or remove it, so PDF extraction stops compiling | The compiler (on upgrade) | ✅ |
 
+## Backend: persistence (database)
+
+| # | These must agree… | …on | If they don't | Guarded by | Status |
+|---|---|---|---|---|---|
+| 29 | `InvoiceEntity` primary key = `InvoiceId` (`CisComplianceDbContext`) ↔ real-world invoice numbers | The invoice number being unique on its own | Invoice numbers are only unique **per supplier**: two suppliers' "INV-1001" share a key, and `SaveAsync` (upsert-by-replace) silently overwrites one with the other, **including its human overrides** | Nothing. Possible fixes: key on supplier + number, or a separate internal ID | ✅ |
+| 30 | `RuleCitationEntity` (owned by its line) ↔ `cis_rules_index.json` | The citation stores a **snapshot** of the source details (title, URL, verified) at classification time, not a live link | (This is the safe design) later edits to the rules index don't rewrite old citations, so the audit trail shows what was actually cited | By design | ✅ |
+| 31 | Entities + `CisComplianceDbContext` rules ↔ `Migrations/` (`InitialCreate` + `ModelSnapshot`) ↔ the real SQL Server tables | The table shapes (columns, types, keys, indexes) | Change an entity or rule without `dotnet ef migrations add …` and the code and database disagree, so errors at runtime | EF warns about pending model changes; `__EFMigrationsHistory` records what's applied | ✅ |
+| 32 | `CisComplianceDbSeeder` line IDs `{id}-L{n}` ↔ the same pattern in `InvoiceExtractionService` | One line-ID format everywhere | Seeded and uploaded invoices would look different in the API and UI | Nothing automatic | ✅ |
+| 33 | `CisComplianceDbSeeder` calls `LoadAsync` at startup **only on an empty DB** ↔ `FileRulesRepository`'s "fail on the request, not at startup" intent (#24) | When a missing rules file is first noticed | Fresh clone (empty DB) + missing `cis_rules.md` → fails at **startup**; existing DB → only fails on the first classification. Same fault, two behaviours | Nothing automatic | ✅ |
+| 34 | `InvoiceSeedData` rule IDs ↔ `cis_rules_index.json` | Seed data citing real rule IDs | Hand-written seed data **skips the schema's allowed-ID check**, so a typo like "R99" isn't blocked; `CitationResolver` keeps it with `Resolved=false` (the only safety net for seed data) | `Resolved=false` | ✅ |
+| 35 | `EfInvoiceRepository` queries: `AsNoTracking()` on reads ↔ tracked load in `OverrideLineAsync` | Read-only queries don't track; the override must | Add `AsNoTracking()` to the override query and `SaveChangesAsync()` has nothing to save, so overrides silently don't persist | 🔜 check whether `EfInvoiceRepositoryTests` re-reads after an override (chunk 11) | ✅ |
+
 ## Backend ↔ outside world (formats)
 
 | # | These must agree… | …on | If they don't | Guarded by | Status |
 |---|---|---|---|---|---|
 | 15 | `JsonStringEnumConverter` on enums ↔ API JSON ↔ Angular models | Labels sent as text (`"Construction"`), not numbers | Frontend receives `0`/`1` | Nothing automatic | ✅ / 🔜 verify Angular side (chunk 13) |
-| 16 | `HasConversion<string>()` in `CisComplianceDbContext` ↔ SQL columns | Labels stored as readable text | DB holds numbers, unreadable to a reviewer in SSMS | Migration | ✅ / 🔜 chunk 8 |
+| 16 | `HasConversion<string>()` in `CisComplianceDbContext` ↔ SQL columns | Labels stored as readable text | DB holds numbers, unreadable to a reviewer in SSMS | Migration | ✅ |
 
 ---
 
@@ -160,7 +172,7 @@ Not file-to-file contracts, but the CIS reasoning the code is built around. Expe
 
 ## Coming up (add as we reach them)
 
-- 🔜 Entities ↔ `CisComplianceDbContext` ↔ Migrations (chunk 8)
+- ✅ Entities ↔ `CisComplianceDbContext` ↔ Migrations: see #31
 - ✅ `appsettings.json` keys ↔ options classes: Rules (#23) and OpenAI (#25, #26) done; see the binding itself in chunk 9
 - 🔜 Controller routes ↔ Angular `*-api.service.ts` URLs (chunks 10, 13)
 - 🔜 C# `StoredInvoice` ↔ Angular `stored-invoice.model.ts` (chunk 13)
@@ -183,3 +195,7 @@ Not file-to-file contracts, but the CIS reasoning the code is built around. Expe
 10. Someone edits a rule's wording in `cis_rules.md` while the app is running. When does the AI start using the new wording?
 11. A new developer clones the repo onto a fresh PC and runs the app. The dashboard loads fine, but the first upload fails. What's the error and what did they forget?
 12. A user uploads an iPhone photo of an invoice (HEIC format). Where exactly does it get rejected, and with what exception?
+13. Supplier A and Supplier B both send an invoice numbered "INV-1001". A's has a human override on line 2. B's is uploaded and classified. What happens to A's invoice, and which line of code does it?
+14. You delete all 8 demo invoices from the database and restart the app. What happens, and why?
+15. Someone "optimises" `OverrideLineAsync` by adding `.AsNoTracking()` to its query. The PATCH still returns 200 with the new label. What's actually wrong?
+16. You add a `Notes` property to `InvoiceLineEntity` and run the app without doing anything else. What goes wrong, and what step was missed?

@@ -10,6 +10,9 @@ using OpenAI.Chat;
 
 namespace CisCompliance.Infrastructure;
 
+// Summary:
+// 
+
 // The only DI-wiring surface this project exposes. Program.cs calls this
 // once, it never needs to know about the individual types underneath.
 public static class InfrastructureServiceCollectionExtensions

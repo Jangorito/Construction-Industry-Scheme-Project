@@ -16,6 +16,14 @@ internal sealed record SeedInvoice(string InvoiceId, string Supplier, string Cus
 // resolved source details that could drift out of sync with the rules doc.
 // Customer is invented, seed-invoices.ts never had one (nothing in the UI
 // renders it), this is cosmetic only.
+
+// Summary:
+// Contains the hardcoded seed data used by the CisComplianceDbSeeder.
+// Rule IDs here skip the schema's allowed-list check (it's hand-written, not
+//  AI output), so if a line tries to cite a rule that doesn't exist, the
+//  CitationResolver would return Resolved = false and populate the
+//  RuleCitation list with nulls for the source info.
+// Keeps it for auditing purposes.
 internal static class InvoiceSeedData
 {
     public static readonly SeedInvoice[] Invoices =

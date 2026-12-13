@@ -2,10 +2,21 @@ using CisCompliance.Core.Models;
 
 namespace CisCompliance.Infrastructure.Persistence.Entities;
 
-// PredictedLabel/PredictedConfidence are written once at save time and never
-// touched again, that's the audit record of what the AI actually said.
-// EffectiveLabel starts equal to PredictedLabel and only OverrideLineAsync
-// changes it, so a human correction never overwrites the original answer.
+// Summary:
+// Represents a line item on an invoice. 
+// ID - The row number set by SQL Server, only used in the database, not 
+//  exposed to the API.
+// InvoiceId - The ID of the invoice this line belongs to, used by the 
+//  database to join lines to invoices.
+// LineId - The ID of the line item used by the API to identify a line.
+// Invoice - Reference to the invoice as an object so you can navigate
+//  from a line to its invoice and access its properties.
+// Written once by SaveAsync & never changed [what the AI said]:
+//  Description, AmountGbp, PredictedLabel, PredictedConfidence, Reasoning,
+//  Citations
+// Can change later through OverrideLineAsync [the human corrections]:
+//  EffectiveLabel, IsOverridden, OverrideReason, OverriddenAtUtc
+
 public sealed class InvoiceLineEntity
 {
     public int Id { get; set; }

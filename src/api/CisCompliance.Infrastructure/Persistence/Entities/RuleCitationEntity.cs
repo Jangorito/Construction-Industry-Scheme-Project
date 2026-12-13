@@ -1,8 +1,11 @@
 namespace CisCompliance.Infrastructure.Persistence.Entities;
 
-// Owned type, no DbSet: a citation has no identity of its own, is never
-// queried or updated independently of its line, and is always
-// loaded/saved/deleted along with its parent InvoiceLineEntity.
+// Summary:
+// Represents a rule cited for a line item in an invoice. 
+// No Id etc because it's never queried alone, only exists within the 
+//  the context of its InvoiceLineEntity. It holds a classifaction time
+//  snapshot of source details (title, URL, verified) so that later 
+//  edits to the rules index are still audit proof.
 public sealed class RuleCitationEntity
 {
     public string RuleId { get; set; } = string.Empty;

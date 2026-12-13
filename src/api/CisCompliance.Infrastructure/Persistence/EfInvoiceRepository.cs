@@ -5,6 +5,27 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CisCompliance.Infrastructure.Persistence;
 
+// Summary:
+// Keeps the IInvoiceRepository promise using EF Core by converting between
+//  Core's models and EF entities 
+
+// SaveAsync [upsert-by-replace]:
+// 1. If an invoice with this ID exists, remove it. 
+// 2. Build a new InvoiceEntity object with the details from the request
+//    object, set the create date to now, use LineId to join request & 
+//    result lines together
+// 3. record this change using Add (EF's change tracking) s.t
+//    SaveChangesAsync sends the DELETE + INSERTs together.
+
+// OverrideLineAsync:
+// 1. Create a reference to the invoice entity through ID. (not found = 404)
+// 2. Create a reference to the requested line item by using the LineID.
+// 3. Make changes to override details including the updated time of
+//    override
+// 4. Use SaveChangesAsync method to save the updated C# object
+// 5. Use ToModel method to convert updated entity into a StoredInvoice
+
+
 public sealed class EfInvoiceRepository : IInvoiceRepository
 {
     private readonly CisComplianceDbContext _db;

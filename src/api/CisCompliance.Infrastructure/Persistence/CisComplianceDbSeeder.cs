@@ -13,6 +13,13 @@ namespace CisCompliance.Infrastructure.Persistence;
 // citations carry real source data rather than hand-guessed strings. Never
 // calls the OpenAI client, a fresh checkout is fully populated with zero
 // API key required for anything except the live Upload flow.
+
+// Summary:
+// Inserts/seeds the demo invoices on startup.
+// Only inserts if database is empty is empty to prevent reseeding every
+//  time the app starts up.
+// Invoices aren't classified using a call to the AI but citations are 
+//  resolved in the same way the real invoices are.
 public static class CisComplianceDbSeeder
 {
     public static async Task SeedIfEmptyAsync(
