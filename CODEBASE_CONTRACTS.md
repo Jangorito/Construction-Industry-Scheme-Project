@@ -54,7 +54,7 @@ Pairs (or chains) of files that **must agree** with each other. When one side ch
 | 24 | `AddSingleton<IRulesRepository, FileRulesRepository>` ↔ `Lazy<Task<RulesData>>` cache in `FileRulesRepository` | One instance for the whole app run, so rules are read once on first use and reused | Editing `cis_rules.md` while running has **no effect until restart**. A **failed** first load (missing file) is cached too, so every later request fails until restart, even after the file is fixed | Nothing automatic | ✅ |
 | 25 | `OpenAiOptions.ApiKey` ↔ `dotnet user-secrets` (dev, linked by `UserSecretsId` in `CisCompliance.Api.csproj`) / `OPENAI__ApiKey` env var (elsewhere) ↔ blank-key check in `InfrastructureServiceCollectionExtensions` | The key is **never** in `appsettings.json` (it's in git). Config sources are merged: model from appsettings, key from secrets/env | Key committed to git = leaked secret. Key missing = clear "OpenAI:ApiKey is not configured" error on the **first** classify/extract call (not at app start) | The blank-key check | ✅ |
 | 26 | `OpenAiOptions.Model` (`gpt-4o-mini`) ↔ the 95.7% validated accuracy figure (POC) | The model the accuracy was measured on | Changing the model silently invalidates the accuracy figure, same as changing the prompt (#6) | Only re-running the POC | ✅ |
-| 27 | Allowed file types in `OpenAiExtractionModelClient` (`application/pdf`, `image/png`, `image/jpeg`) ↔ what the Angular upload screen and `ExtractController` let through | The same set of accepted types | Users can pick a file (e.g. .docx, HEIC) that's only rejected deep in the backend with `InvoiceExtractionException` | Nothing automatic | ✅ / 🔜 verify Angular + controller side (chunks 10, 15) |
+| 27 | Allowed file types in `OpenAiExtractionModelClient` (`application/pdf`, `image/png`, `image/jpeg`) ↔ what the Angular upload screen and `ExtractController` let through | The same set of accepted types | Users can pick a file (e.g. .docx, HEIC) that's only rejected deep in the backend with `InvoiceExtractionException` | Nothing automatic | ✅ backend: `ExtractController.AllowedContentTypes` matches the client's `switch` (400 at the door, client is the backstop) / 🔜 Angular file picker (chunk 15) |
 | 28 | `ChatMessageContentPart.CreateFilePart` (marked `[Experimental("OPENAI001")]`, warning silenced by `#pragma`) ↔ OpenAI SDK package version | The experimental API keeping its current shape | A future SDK upgrade may change or remove it, so PDF extraction stops compiling | The compiler (on upgrade) | ✅ |
 
 ## Backend: persistence (database)
@@ -79,6 +79,18 @@ Pairs (or chains) of files that **must agree** with each other. When one side ch
 | 39 | `if (app.Environment.IsDevelopment())` (Swagger + CORS on) ↔ how the app is hosted outside a laptop | Dev-only conveniences | Outside Development: Swagger off (good), but CORS off too, so a separately hosted frontend is blocked unless it shares the API's address or a production CORS policy is added | Nothing; a deployment gap to raise | ✅ |
 | 40 | `ConnectionStrings:CisComplianceDb` (`Trusted_Connection=True`, `TrustServerCertificate=True`) ↔ the environment it runs in | Local SQL Express: Windows login (no password in git), certificate check skipped | Fine on a laptop; in production you'd want a service identity / managed identity and certificate checking on | Nothing automatic | ✅ |
 | 41 | `Program.cs` startup block (`MigrateAsync` + `SeedIfEmptyAsync`, outside the dev-only `if`) ↔ deployment process | The database is migrated (and seeded if empty) every time the app starts, in every environment | Convenient for a demo; many firms prefer migrations as a separate controlled deploy step so a restart never changes the schema | By design | ✅ |
+
+## Backend: controllers (the HTTP layer)
+
+| # | These must agree… | …on | If they don't | Guarded by | Status |
+|---|---|---|---|---|---|
+| 42 | `[Route("api/[controller]")]` + class names (`InvoicesController` → `/api/invoices`, `ClassifyController` → `/api/classify`, `ExtractController` → `/api/extract`, `HealthController` → `/api/health`) ↔ URLs in Angular's `*-api.service.ts` | The URL is the class name minus "Controller" | Rename a controller class and its URL changes silently, so every Angular call to it 404s | Nothing automatic | ✅ / 🔜 confirm Angular URLs (chunk 13) |
+| 43 | `ClassifyController`: `try/catch` only around `ClassificationModelException`, **not** around `SaveAsync` | A save failure must surface | Catching it would hide that an already-paid-for AI result was never recorded. Deliberately left uncaught → **500** | By design (commented) | ✅ |
+| 44 | `InvoiceExtractionException` (thrown for OpenAI failures **and** document problems: no lines, no/invalid date) ↔ `ExtractController` → **502** | One exception type, one status code | Document problems are the caller's input, not an outside service failing; **422** would describe them more honestly than 502 | Nothing; a design point to raise | ✅ |
+| 45 | `[RequestSizeLimit(15 MB)]` on `ExtractController` ↔ ASP.NET/Kestrel's ~28.6 MB default ↔ any limit in the Angular upload screen | The maximum upload size | Bigger files are rejected by ASP.NET before the method runs (**413**); if the frontend allows larger files the user only finds out after uploading | Attribute | ✅ / 🔜 Angular side (chunk 15) |
+| 46 | `ExtractController` checks `file.ContentType` (what the **browser says** the file is) ↔ the file's real contents | Declared type = real type | A renamed file (e.g. `.exe` → `.pdf`) passes the check; harmless here because OpenAI rejects it, but stricter apps check the file's first bytes | Nothing | ✅ |
+| 47 | `HealthController` (`GET /api/health` → `{"status":"ok"}`) ↔ whatever monitors the app (hosting platform, uptime checks, deploy scripts) | "Healthy" meaning the app can do its job | It only proves the web server is running: SQL Server, rules files or OpenAI can all be broken while it says "ok". ASP.NET's health-check feature could add a DB check | Nothing | ✅ |
+| 48 | `ClassifyController` (no line items → **400**) ↔ `InvoiceExtractionService` (no line items → exception) | An invoice must have at least one line | (Double guard) an empty invoice from extraction fails early; one sent straight to classify is rejected before any AI cost | Both checks | ✅ |
 
 ## Backend ↔ outside world (formats)
 
@@ -175,7 +187,9 @@ ClassifyController needs IInvoiceRepository              → EfInvoiceRepository
 |---|---|---|
 | **200** OK | worked | normal responses |
 | **400** Bad Request | *you* (the caller) sent something bad | no line items; blank override reason |
+| **413** Payload Too Large | the upload is bigger than allowed | `/api/extract` over 15 MB; ASP.NET rejects it before the controller runs |
 | **404** Not Found | the thing you asked for doesn't exist | wrong invoice or line ID (repository returns `null` → controller `NotFound()`) |
+| **422** Unprocessable Entity | request understood, but this content can't be processed | *not used yet*; would suit extraction document problems (no date/lines) that currently return 502 (#44) |
 | **500** Internal Server Error | *our* code broke unexpectedly | an uncaught crash, e.g. a schema/DTO name mismatch crashing `CitationResolver` |
 | **502** Bad Gateway | an *outside service* failed or gave junk | OpenAI down, or an unusable AI answer (`ClassificationModelException` → caught in `ClassifyController`) |
 
@@ -203,7 +217,7 @@ Not file-to-file contracts, but the CIS reasoning the code is built around. Expe
 
 - ✅ Entities ↔ `CisComplianceDbContext` ↔ Migrations: see #31
 - ✅ `appsettings.json` keys ↔ options classes: Rules (#23) and OpenAI (#25, #26) done; see the binding itself in chunk 9
-- 🔜 Controller routes ↔ Angular `*-api.service.ts` URLs (chunks 10, 13)
+- ✅ Controller routes: see #42 (confirm the Angular `*-api.service.ts` URLs in chunk 13)
 - 🔜 C# `StoredInvoice` ↔ Angular `stored-invoice.model.ts` (chunk 13)
 - 🔜 `app.routes.ts` ↔ feature components ↔ `routerLink`s (chunks 12, 15)
 - ✅ CORS origin ↔ Angular dev server port: see #38 (confirm the Angular side in chunk 12)
@@ -231,3 +245,7 @@ Not file-to-file contracts, but the CIS reasoning the code is built around. Expe
 17. The Angular app shows a red CORS error on every call, but every endpoint works in Swagger. What's going on, and which file do you check?
 18. Someone changes `FileRulesRepository` to `AddScoped`. Nothing breaks. What got worse, and what behaviour changed?
 19. The app is deployed with `ASPNETCORE_ENVIRONMENT=Production` and the frontend on a different domain. What stops working, and why?
+20. Someone renames `ClassifyController` to `ClassificationController`. The backend builds and Swagger works. What breaks, and where?
+21. During classification, OpenAI answers fine but SQL Server is down. What status code does the caller get, and why didn't the developer catch that error?
+22. A user uploads a 20 MB scan. What happens, which line causes it, and does the controller's code run at all?
+23. The monitoring dashboard shows `/api/health` green all day, yet every classification fails. Name two things that could be wrong.
