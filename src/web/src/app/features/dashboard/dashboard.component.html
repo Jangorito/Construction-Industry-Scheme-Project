@@ -79,9 +79,9 @@
       <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
       <div class="icn stat-icn" style="mask-image: url(https://unpkg.com/lucide-static/icons/percent.svg); -webkit-mask-image: url(https://unpkg.com/lucide-static/icons/percent.svg);"></div>
       <div>
-        <div class="card-kicker">EST. CIS DEDUCTION OWED ({{ a.cisRatePercent }}% RATE)</div>
+        <div class="card-kicker">MAX. CIS DEDUCTION ({{ a.cisRatePercent }}% RATE)</div>
         <div class="stat-value">{{ a.deductionGbp | gbp }}</div>
-        <div class="card-meta">{{ a.cisRatePercent }}% of construction spend, verified subcontractor rate</div>
+        <div class="card-meta">{{ a.cisRatePercent }}% of construction spend - including materials therefore upper bound</div>
       </div>
     </div>
     <div class="card blueprint stat-card">
