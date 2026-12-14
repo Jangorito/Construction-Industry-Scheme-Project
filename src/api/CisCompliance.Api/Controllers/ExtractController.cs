@@ -5,6 +5,16 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace CisCompliance.Api.Controllers;
 
+// Summary:
+// Front desk for reading an uploaded invoice. Depends on IInvoiceExtractionService + a logger.
+// POST /api/extract  (multipart/form-data, field "file" → IFormFile)
+//  - Over 15 MB → rejected by ASP.NET before this runs (413)
+//  - No/empty file → 400; type not PDF/PNG/JPEG → 400 (matches the extraction client)
+//  - Copies the file to bytes → ExtractAsync → 200 with an InvoiceClassificationRequest
+//  - InvoiceExtractionException → logged → 502 (includes document problems like
+//    no date/lines, which arguably deserve 422)
+// Saves nothing: the frontend sends the result on to POST /api/classify, which saves.
+
 [ApiController]
 [Route("api/[controller]")]
 public class ExtractController : ControllerBase

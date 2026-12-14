@@ -5,6 +5,17 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace CisCompliance.Api.Controllers;
 
+// Summary:
+// Front desk for classification. Depends on IClassificationService (the AI work)
+// and IInvoiceRepository (saving), plus a logger.
+// POST /api/classify  (body: InvoiceClassificationRequest)
+//  - No line items → 400 (don't pay for an AI call on an empty invoice).
+//  - ClassifyAsync → SaveAsync → 200 with the InvoiceClassificationResult.
+//  - ClassificationModelException (OpenAI failed / unusable answer) → logged,
+//    then 502 Bad Gateway.
+//  - Save failure deliberately NOT caught → 500, so the caller knows the
+//    (already-paid-for) result was never recorded.
+
 [ApiController]
 [Route("api/[controller]")]
 public class ClassifyController : ControllerBase
