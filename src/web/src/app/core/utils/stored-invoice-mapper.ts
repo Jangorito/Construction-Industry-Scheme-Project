@@ -2,9 +2,16 @@ import { Classification, Confidence, Invoice } from '../models/invoice.model';
 import { StoredInvoiceDto } from '../models/stored-invoice.model';
 import { joinCitations } from './classification-mapper';
 
-// Mirrors the id/ref lowercasing convention mergeClassification() already
-// uses, so DB-loaded and freshly-live-classified invoices produce
-// identically-shaped id/ref values.
+// Summary:
+// Converts a stored invoice from the API (GET /api/invoices) into the
+// display shape the pages were built on (from the POC).
+// - classification = effectiveLabel (human override if any), lowercased
+// - predictedLabel is NOT carried over: the screen can show that a line was
+//   overridden and why, but not what the AI originally said [[[[[[[[TODO?]]]]]]]]
+// - confidence + reasoning are still the AI's (they describe the predicted label)
+// - citations joined into one string; unresolved ones are hidden
+// - id lowercased for URLs; ref keeps the original invoice number
+
 export function toInvoice(dto: StoredInvoiceDto): Invoice {
   return {
     id: dto.invoiceId.toLowerCase(),
