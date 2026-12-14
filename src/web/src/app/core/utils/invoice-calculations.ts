@@ -12,14 +12,10 @@ export interface ComputedInvoice {
   confidenceTagClass: string;
 }
 
-// Ported from the mockup's computeInvoice(). Status precedence, in order:
-// any overridden line short-circuits to Reviewed regardless of confidence,
-// otherwise >=2 low-confidence lines is Flagged, exactly 1 is Needs review,
-// else Reviewed. confidenceSummary/confidenceTagClass are derived purely
-// from lowConfidenceCount, independent of status/override, so they can
-// visibly disagree with the status badge (e.g. Reviewed via override while
-// confidence still reads "1 flagged"). That disagreement is intentional,
-// carried over from the mockup, not a bug to fix.
+// statusConfidenceCount represents lines that are low in confidence and not 
+// overridden. lowConfidenceCount remains how unsure the AI was regardless of 
+// human override. Previously the same which meant invoices could be marked 
+// as reviewed if human has reviewed only one line item. 
 export function computeInvoice(inv: Invoice): Omit<ComputedInvoice, 'inv'> {
   const construction = inv.lines
     .filter((l) => l.classification === 'construction')
@@ -28,13 +24,12 @@ export function computeInvoice(inv: Invoice): Omit<ComputedInvoice, 'inv'> {
     .filter((l) => l.classification === 'services')
     .reduce((sum, l) => sum + l.amount, 0);
   const total = construction + services;
+  const unresolvedLowCount = inv.lines.filter((l) => l.confidence === 'low' && !(l.overridden)).length;
   const lowConfidenceCount = inv.lines.filter((l) => l.confidence === 'low').length;
-  const anyOverridden = inv.lines.some((l) => l.overridden);
 
   let status: InvoiceStatus;
-  if (anyOverridden) status = 'Reviewed';
-  else if (lowConfidenceCount >= 2) status = 'Flagged';
-  else if (lowConfidenceCount === 1) status = 'Needs review';
+  if (unresolvedLowCount >= 2) status = 'Flagged';
+  else if (unresolvedLowCount === 1) status = 'Needs review';
   else status = 'Reviewed';
 
   const tagClass =
