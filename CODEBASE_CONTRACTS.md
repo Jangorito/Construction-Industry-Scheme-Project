@@ -46,7 +46,7 @@ Pairs (or chains) of files that **must agree** with each other. When one side ch
 
 | # | These must agree… | …on | If they don't | Guarded by | Status |
 |---|---|---|---|---|---|
-| 11 | Each `IInterface` ↔ its real class ↔ `Program.cs` / `InfrastructureServiceCollectionExtensions` | Method signatures + DI registration | Missing method: won't compile. Missing registration: error when the app starts or the controller is used | The compiler / startup | ✅ (wiring 🔜 chunk 9) |
+| 11 | Each `IInterface` ↔ its real class ↔ `Program.cs` / `InfrastructureServiceCollectionExtensions` | Method signatures + DI registration | Missing method: won't compile. Missing registration: error when the app starts or the controller is used | The compiler / startup | ✅ |
 | 12 | Repository returns `null` ↔ controller `NotFound()` | "Not found = null", not an exception | Caller gets a 500 instead of a clean 404 | Nothing automatic | ✅ |
 | 13 | `ClassificationModelException` (thrown in client + service) ↔ `ClassifyController` catch | One shared error type for "the AI step failed" | AI failures become vague 500s, not 502 | Nothing automatic | ✅ |
 | 14 | `IClassificationModelClient` / `IExtractionModelClient` ↔ OpenAI SDK | Interfaces use plain strings/bytes; only the OpenAi*Client classes touch SDK types | Core becomes dependent on OpenAI; switching to Azure means editing Core | Code review | ✅ |
@@ -68,6 +68,17 @@ Pairs (or chains) of files that **must agree** with each other. When one side ch
 | 33 | `CisComplianceDbSeeder` calls `LoadAsync` at startup **only on an empty DB** ↔ `FileRulesRepository`'s "fail on the request, not at startup" intent (#24) | When a missing rules file is first noticed | Fresh clone (empty DB) + missing `cis_rules.md` → fails at **startup**; existing DB → only fails on the first classification. Same fault, two behaviours | Nothing automatic | ✅ |
 | 34 | `InvoiceSeedData` rule IDs ↔ `cis_rules_index.json` | Seed data citing real rule IDs | Hand-written seed data **skips the schema's allowed-ID check**, so a typo like "R99" isn't blocked; `CitationResolver` keeps it with `Resolved=false` (the only safety net for seed data) | `Resolved=false` | ✅ |
 | 35 | `EfInvoiceRepository` queries: `AsNoTracking()` on reads ↔ tracked load in `OverrideLineAsync` | Read-only queries don't track; the override must | Add `AsNoTracking()` to the override query and `SaveChangesAsync()` has nothing to save, so overrides silently don't persist | 🔜 check whether `EfInvoiceRepositoryTests` re-reads after an override (chunk 11) | ✅ |
+
+## Backend: startup, wiring and hosting
+
+| # | These must agree… | …on | If they don't | Guarded by | Status |
+|---|---|---|---|---|---|
+| 36 | Service lifetimes in `InfrastructureServiceCollectionExtensions` + `Program.cs` | A **singleton** (one per app) must never depend on a **scoped** service (one per request). DbContext is scoped, so `EfInvoiceRepository` and anything using it must be scoped too | One shared object would hold onto a single request's DbContext forever: shared change tracking across users, stale/disposed connections | ASP.NET's scope validation refuses to start in Development | ✅ |
+| 37 | `AddSingleton<IRulesRepository, FileRulesRepository>` ↔ its `Lazy` cache (lifetime view of #24) | The cache only helps if the object lives for the whole app run | Make it scoped: a fresh repository (and empty cache) every request, so both files are re-read on every classification, and rule edits go live silently with no restart | Nothing automatic | ✅ |
+| 38 | CORS policy in `Program.cs` (`WithOrigins("http://localhost:4200")`) ↔ Angular dev server port | The exact origin the frontend runs on | Browser blocks every Angular → API call with a CORS error in the console, while Swagger (same origin as the API) still works | Nothing automatic | ✅ / 🔜 confirm Angular port (chunk 12) |
+| 39 | `if (app.Environment.IsDevelopment())` (Swagger + CORS on) ↔ how the app is hosted outside a laptop | Dev-only conveniences | Outside Development: Swagger off (good), but CORS off too, so a separately hosted frontend is blocked unless it shares the API's address or a production CORS policy is added | Nothing; a deployment gap to raise | ✅ |
+| 40 | `ConnectionStrings:CisComplianceDb` (`Trusted_Connection=True`, `TrustServerCertificate=True`) ↔ the environment it runs in | Local SQL Express: Windows login (no password in git), certificate check skipped | Fine on a laptop; in production you'd want a service identity / managed identity and certificate checking on | Nothing automatic | ✅ |
+| 41 | `Program.cs` startup block (`MigrateAsync` + `SeedIfEmptyAsync`, outside the dev-only `if`) ↔ deployment process | The database is migrated (and seeded if empty) every time the app starts, in every environment | Convenient for a demo; many firms prefer migrations as a separate controlled deploy step so a restart never changes the schema | By design | ✅ |
 
 ## Backend ↔ outside world (formats)
 
@@ -140,6 +151,24 @@ The "manager" for reading an uploaded invoice. Called by `ExtractController` (th
 
 ---
 
+### How one classify request gets its objects (the DI chain)
+
+Nothing below is created with `new` by app code: the DI container builds the whole tree from `InfrastructureServiceCollectionExtensions` + `Program.cs`.
+
+```
+ClassifyController needs IClassificationService         → ClassificationService           (scoped, Program.cs)
+  ClassificationService needs IRulesRepository           → FileRulesRepository             (singleton)
+    which needs IOptions<RulesRepositoryOptions>         → "Rules" section + full paths (contentRootPath)
+  ClassificationService needs IClassificationModelClient → OpenAiClassificationModelClient (singleton)
+    which needs ChatClient                               → factory recipe: reads OpenAiOptions, checks ApiKey (singleton)
+ClassifyController needs IInvoiceRepository              → EfInvoiceRepository             (scoped)
+  which needs CisComplianceDbContext                     → SQL Server via ConnectionStrings:CisComplianceDb (scoped)
+```
+
+**Singleton** = one object for the whole app run. **Scoped** = a fresh one per HTTP request (required for the DbContext, which tracks changes).
+
+---
+
 ## HTTP status codes in this app
 
 | Code | Means | In this app |
@@ -177,7 +206,7 @@ Not file-to-file contracts, but the CIS reasoning the code is built around. Expe
 - 🔜 Controller routes ↔ Angular `*-api.service.ts` URLs (chunks 10, 13)
 - 🔜 C# `StoredInvoice` ↔ Angular `stored-invoice.model.ts` (chunk 13)
 - 🔜 `app.routes.ts` ↔ feature components ↔ `routerLink`s (chunks 12, 15)
-- 🔜 CORS origin in `Program.cs` (`localhost:4200`) ↔ Angular dev server port (chunks 9, 12)
+- ✅ CORS origin ↔ Angular dev server port: see #38 (confirm the Angular side in chunk 12)
 
 ---
 
@@ -199,3 +228,6 @@ Not file-to-file contracts, but the CIS reasoning the code is built around. Expe
 14. You delete all 8 demo invoices from the database and restart the app. What happens, and why?
 15. Someone "optimises" `OverrideLineAsync` by adding `.AsNoTracking()` to its query. The PATCH still returns 200 with the new label. What's actually wrong?
 16. You add a `Notes` property to `InvoiceLineEntity` and run the app without doing anything else. What goes wrong, and what step was missed?
+17. The Angular app shows a red CORS error on every call, but every endpoint works in Swagger. What's going on, and which file do you check?
+18. Someone changes `FileRulesRepository` to `AddScoped`. Nothing breaks. What got worse, and what behaviour changed?
+19. The app is deployed with `ASPNETCORE_ENVIRONMENT=Production` and the frontend on a different domain. What stops working, and why?

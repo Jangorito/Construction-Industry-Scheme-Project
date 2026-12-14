@@ -8,7 +8,7 @@ Backend (src/api)
 ✅ Infrastructure/Rules: RulesRepositoryOptions, RulesIndexFileDto, FileRulesRepository (+ cis_rules_index.json)
 ✅ Infrastructure/OpenAi: OpenAiOptions, OpenAiClassificationModelClient, OpenAiExtractionModelClient
 ✅ Infrastructure/Persistence: the 3 entities, CisComplianceDbContext, EfInvoiceRepository, CisComplianceDbSeeder, InvoiceSeedData; skim the Migrations
-Wiring: InfrastructureServiceCollectionExtensions, Program.cs, appsettings.json
+✅ Wiring: InfrastructureServiceCollectionExtensions, Program.cs, appsettings.json
 Api/Controllers: Health, Invoices, Classify, Extract
 Tests: the TestDoubles, then the test classes
 

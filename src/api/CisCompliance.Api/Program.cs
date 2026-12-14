@@ -5,12 +5,14 @@ using CisCompliance.Infrastructure;
 using CisCompliance.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
+// Summary:
+// The app's entry point: registers everything, prepares the database then starts handling requests
+
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
+// Add/register services to the container.
 
 builder.Services.AddControllers();
-// Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
@@ -18,6 +20,8 @@ builder.Services.AddCisComplianceInfrastructure(builder.Configuration, builder.E
 builder.Services.AddScoped<IClassificationService, ClassificationService>();
 builder.Services.AddScoped<IInvoiceExtractionService, InvoiceExtractionService>();
 
+// CORS policy allows the Angular dev app (served at localhost:4200) to call this API (5142) from the browser
+// Usually reading responses from a different origin is blocked due to security
 const string AngularDevCorsPolicy = "AngularDev";
 builder.Services.AddCors(options =>
 {
