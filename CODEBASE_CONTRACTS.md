@@ -84,7 +84,7 @@ Pairs (or chains) of files that **must agree** with each other. When one side ch
 
 | # | These must agree… | …on | If they don't | Guarded by | Status |
 |---|---|---|---|---|---|
-| 42 | `[Route("api/[controller]")]` + class names (`InvoicesController` → `/api/invoices`, `ClassifyController` → `/api/classify`, `ExtractController` → `/api/extract`, `HealthController` → `/api/health`) ↔ URLs in Angular's `*-api.service.ts` | The URL is the class name minus "Controller" | Rename a controller class and its URL changes silently, so every Angular call to it 404s | Nothing automatic | ✅ / 🔜 confirm Angular URLs (chunk 13) |
+| 42 | `[Route("api/[controller]")]` + class names (`InvoicesController` → `/api/invoices`, `ClassifyController` → `/api/classify`, `ExtractController` → `/api/extract`, `HealthController` → `/api/health`) ↔ URLs in Angular's `*-api.service.ts` | The URL is the class name minus "Controller" | Rename a controller class and its URL changes silently, so every Angular call to it 404s | Nothing automatic | ✅ (Angular services call `/invoices`, `/classify`, `/extract`) |
 | 43 | `ClassifyController`: `try/catch` only around `ClassificationModelException`, **not** around `SaveAsync` | A save failure must surface | Catching it would hide that an already-paid-for AI result was never recorded. Deliberately left uncaught → **500** | By design (commented) | ✅ |
 | 44 | `InvoiceExtractionException` (thrown for OpenAI failures **and** document problems: no lines, no/invalid date) ↔ `ExtractController` → **502** | One exception type, one status code | Document problems are the caller's input, not an outside service failing; **422** would describe them more honestly than 502 | Nothing; a design point to raise | ✅ |
 | 45 | `[RequestSizeLimit(15 MB)]` on `ExtractController` ↔ ASP.NET/Kestrel's ~28.6 MB default ↔ any limit in the Angular upload screen | The maximum upload size | Bigger files are rejected by ASP.NET before the method runs (**413**); if the frontend allows larger files the user only finds out after uploading | Attribute | ✅ / 🔜 Angular side (chunk 15) |
@@ -101,11 +101,25 @@ Pairs (or chains) of files that **must agree** with each other. When one side ch
 | 51 | Route order in `app.routes.ts` ↔ the `'**'` wildcard | Routes match top-down, first match wins, so `'**'` must stay last | Move it up and it swallows every URL: every page becomes the dashboard | Nothing automatic | ✅ |
 | 52 | `withComponentInputBinding()` in `app.config.ts` ↔ route parameter `:id` ↔ an input named `id` on `InvoiceDetailComponent` | The parameter name | Rename `:id` (or the input) on one side only and the detail page gets no ID | Nothing automatic | ✅ / 🔜 confirm the input in chunk 15 |
 
+## Frontend ↔ backend (the API boundary)
+
+| # | These must agree… | …on | If they don't | Guarded by | Status |
+|---|---|---|---|---|---|
+| 53 | Hand-written TS interfaces in `core/models/` (`StoredInvoiceDto`, `ClassifyRequest`, `ClassifyResponse`…) ↔ the C# models' JSON (camelCase) | Every field name and type | **Nothing checks this automatically.** Rename a C# property and the frontend still compiles; the field just arrives as `undefined` at runtime. (The comment in `classify-api.model.ts` claiming a compile error is wrong.) Fix: generate the TS types from the backend's Swagger/OpenAPI description | Nothing | ✅ |
+| 54 | C# `decimal AmountGbp` ↔ JSON number ↔ TS `number` (a double) | Exact pounds and pence | Single amounts display fine, but frontend **arithmetic** (summing totals) can pick up floating-point errors like 0.1 + 0.2 = 0.30000000000000004 | 🔜 check `invoice-calculations.ts` (chunk 14) | ✅ / 🔜 |
+| 55 | `API_BASE_URL = 'http://localhost:5142/api'` in `core/config/app-config.ts` ↔ the API's port in `launchSettings.json` | Where the backend lives | Change the API port (or deploy anywhere) and every call fails. `localhost` is hard-coded; Angular normally uses per-environment config files for this | Nothing | ✅ |
+| 56 | `extract-api.service.ts`: `formData.append('file', …)` ↔ `ExtractController`: `[FromForm] IFormFile file` | The form field name `file` | Rename either side and the backend sees no file → **400** "A file is required." | Nothing automatic | ✅ |
+| 57 | `invoice-api.service.ts` PATCH body `{ newLabel, reason }` ↔ `OverrideLineRequest(NewLabel, Reason)` | Property names (JSON binding ignores case) and `newLabel` being a valid `ApiLabel` | A renamed field arrives empty: missing reason → **400**; bad/missing label → model validation error | `ApiLabel` type + controller check | ✅ |
+| 58 | `extract-api.model.ts`: `type ExtractResponse = ClassifyRequest` ↔ backend #8 (ExtractController returns the exact type ClassifyController accepts) | One definition, two names | Two hand-written copies could drift apart; the alias makes that impossible on the frontend | Type alias | ✅ |
+| 59 | Backend `GET /api/invoices/{id}` ↔ frontend usage | — | **Unused by the app**: the frontend loads all invoices once (#49) and finds one in memory. Only reachable via Swagger. Fine, but worth knowing if asked "what calls this?" | — | ✅ |
+| 60 | Two frontend shapes: API DTOs (`classify-api.model.ts`, `stored-invoice.model.ts`: `'Construction'`, `amountGbp`, predicted + effective labels) ↔ display shape (`invoice.model.ts`, ported from the mockup: `'construction'`, `amount`, one `classification`) ↔ the mappers in `core/utils/` | The mapper translating every field correctly | A missed or wrong mapping shows wrong data on screen with no error. Open question: the display shape has one `classification` but the API has predicted **and** effective, so which does the screen show? | 🔜 chunk 14 (mappers) | ✅ / 🔜 |
+| 61 | Angular API services (no error handling, by design) ↔ `InvoiceStore` (decides what failures mean) | Who handles errors | If the store doesn't handle an error, a failed call is silently ignored or crashes a page | 🔜 chunk 14 (store) | ✅ / 🔜 |
+
 ## Backend ↔ outside world (formats)
 
 | # | These must agree… | …on | If they don't | Guarded by | Status |
 |---|---|---|---|---|---|
-| 15 | `JsonStringEnumConverter` on enums ↔ API JSON ↔ Angular models | Labels sent as text (`"Construction"`), not numbers | Frontend receives `0`/`1` | Nothing automatic | ✅ / 🔜 verify Angular side (chunk 13) |
+| 15 | `JsonStringEnumConverter` on enums ↔ API JSON ↔ Angular models | Labels sent as text (`"Construction"`), not numbers | Frontend receives `0`/`1` | Nothing automatic | ✅ (Angular: `ApiLabel = 'Construction' \| 'Services'`, `ApiConfidence = 'High' \| 'Low'`) |
 | 16 | `HasConversion<string>()` in `CisComplianceDbContext` ↔ SQL columns | Labels stored as readable text | DB holds numbers, unreadable to a reviewer in SSMS | Migration | ✅ |
 
 ---
@@ -227,7 +241,9 @@ Not file-to-file contracts, but the CIS reasoning the code is built around. Expe
 - ✅ Entities ↔ `CisComplianceDbContext` ↔ Migrations: see #31
 - ✅ `appsettings.json` keys ↔ options classes: Rules (#23) and OpenAI (#25, #26) done; see the binding itself in chunk 9
 - ✅ Controller routes: see #42 (confirm the Angular `*-api.service.ts` URLs in chunk 13)
-- 🔜 C# `StoredInvoice` ↔ Angular `stored-invoice.model.ts` (chunk 13)
+- ✅ C# `StoredInvoice` ↔ Angular `stored-invoice.model.ts`: fields line up today, but nothing enforces it (#53)
+- 🔜 Mappers: API shape ↔ display shape (#60, chunk 14)
+- 🔜 `InvoiceStore` error handling (#61, chunk 14)
 - ✅ `app.routes.ts` ↔ `routerLink`s: see #50, #51 (links inside pages to confirm in chunk 15)
 - ✅ CORS origin ↔ Angular dev server port: see #38 (confirmed: default 4200)
 
@@ -261,3 +277,7 @@ Not file-to-file contracts, but the CIS reasoning the code is built around. Expe
 24. You start the Angular app but forgot to start the API. What do you see on the dashboard, and what happens when you click into an invoice?
 25. Someone moves `{ path: '**', redirectTo: 'dashboard' }` to the top of the routes list. What does every page now show?
 26. A teammate renames the route `invoices/:id` to `invoices/:invoiceId`. Nothing errors. What stops working?
+27. A backend developer renames `EffectiveLabel` to `FinalLabel` in `StoredLineItemClassification`. Everything builds, backend and frontend. What happens on screen, and why didn't TypeScript catch it?
+28. Someone changes `formData.append('file', …)` to `formData.append('invoice', …)`. What does the upload screen get back, and from which line?
+29. The API is moved to port 5200 in `launchSettings.json`. Which frontend file must change, what happens if you forget, and does the CORS policy need changing too? (Careful: CORS names the *Angular* origin, not the API's.)
+30. An interviewer asks "which frontend code calls `GET /api/invoices/{id}`?" What's the honest answer, and why?

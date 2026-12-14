@@ -1,7 +1,7 @@
-// Mirrors CisCompliance.Core.Models (see src/api/CisCompliance.Core/Models/)
-// property for property, camelCase to match System.Text.Json's default wire
-// format. Keeping this a direct mirror means a backend contract drift shows
-// up as a TypeScript compile error here, not a silent runtime mismatch.
+// Summary:
+// The /api/extract response IS a ClassifyRequest (the backend returns the
+// exact type /api/classify accepts). A type alias = one definition with
+// two names, so they can't drift apart the way two hand-written copies could.
 
 export interface ClassifyLineItemRequest {
   lineId: string;

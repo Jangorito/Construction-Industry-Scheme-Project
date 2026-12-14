@@ -6,9 +6,14 @@ import { API_BASE_URL } from '../config/app-config';
 import { ApiLabel } from '../models/classify-api.model';
 import { StoredInvoiceDto } from '../models/stored-invoice.model';
 
-// Kept separate from ClassifyApiService, which is scoped specifically to
-// the live-classify call, this one covers the read/mutate-persisted-data
-// concerns instead.
+// Summary:
+// Messenger for stored invoice data (InvoicesController). Returns Observables
+// (data arrives later; nothing is sent until subscribed). No error handling
+// here - InvoiceStore decides what failures mean.
+//  getAll()       → GET   {API_BASE_URL}/invoices
+//  overrideLine() → PATCH {API_BASE_URL}/invoices/{invoiceId}/lines/{lineId}/override
+//                   body { newLabel, reason } (must match OverrideLineRequest)
+
 @Injectable({ providedIn: 'root' })
 export class InvoiceApiService {
   private readonly http = inject(HttpClient);

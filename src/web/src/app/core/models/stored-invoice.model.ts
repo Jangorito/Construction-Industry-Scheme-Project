@@ -1,6 +1,14 @@
 import { ApiConfidence, ApiLabel, RuleCitationDto } from './classify-api.model';
 
-// Mirrors CisCompliance.Core.Models.StoredInvoice / StoredLineItemClassification.
+// Summary:
+// Hand-written TypeScript mirror of the API's StoredInvoice /
+// StoredLineItemClassification JSON (what GET /api/invoices returns).
+// camelCase because ASP.NET's JSON uses camelCase. 
+// - C# decimal → number,
+// - dates → string, 
+// - string? → string | null, 
+// - enums → 'Construction' | 'Services'.
+
 export interface StoredLineItemDto {
   lineId: string;
   description: string;
