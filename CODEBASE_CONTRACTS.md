@@ -75,7 +75,7 @@ Pairs (or chains) of files that **must agree** with each other. When one side ch
 |---|---|---|---|---|---|
 | 36 | Service lifetimes in `InfrastructureServiceCollectionExtensions` + `Program.cs` | A **singleton** (one per app) must never depend on a **scoped** service (one per request). DbContext is scoped, so `EfInvoiceRepository` and anything using it must be scoped too | One shared object would hold onto a single request's DbContext forever: shared change tracking across users, stale/disposed connections | ASP.NET's scope validation refuses to start in Development | ✅ |
 | 37 | `AddSingleton<IRulesRepository, FileRulesRepository>` ↔ its `Lazy` cache (lifetime view of #24) | The cache only helps if the object lives for the whole app run | Make it scoped: a fresh repository (and empty cache) every request, so both files are re-read on every classification, and rule edits go live silently with no restart | Nothing automatic | ✅ |
-| 38 | CORS policy in `Program.cs` (`WithOrigins("http://localhost:4200")`) ↔ Angular dev server port | The exact origin the frontend runs on | Browser blocks every Angular → API call with a CORS error in the console, while Swagger (same origin as the API) still works | Nothing automatic | ✅ / 🔜 confirm Angular port (chunk 12) |
+| 38 | CORS policy in `Program.cs` (`WithOrigins("http://localhost:4200")`) ↔ Angular dev server port | The exact origin the frontend runs on | Browser blocks every Angular → API call with a CORS error in the console, while Swagger (same origin as the API) still works | Nothing automatic | ✅ (`angular.json` sets no port, so `ng serve` uses the default 4200) |
 | 39 | `if (app.Environment.IsDevelopment())` (Swagger + CORS on) ↔ how the app is hosted outside a laptop | Dev-only conveniences | Outside Development: Swagger off (good), but CORS off too, so a separately hosted frontend is blocked unless it shares the API's address or a production CORS policy is added | Nothing; a deployment gap to raise | ✅ |
 | 40 | `ConnectionStrings:CisComplianceDb` (`Trusted_Connection=True`, `TrustServerCertificate=True`) ↔ the environment it runs in | Local SQL Express: Windows login (no password in git), certificate check skipped | Fine on a laptop; in production you'd want a service identity / managed identity and certificate checking on | Nothing automatic | ✅ |
 | 41 | `Program.cs` startup block (`MigrateAsync` + `SeedIfEmptyAsync`, outside the dev-only `if`) ↔ deployment process | The database is migrated (and seeded if empty) every time the app starts, in every environment | Convenient for a demo; many firms prefer migrations as a separate controlled deploy step so a restart never changes the schema | By design | ✅ |
@@ -91,6 +91,15 @@ Pairs (or chains) of files that **must agree** with each other. When one side ch
 | 46 | `ExtractController` checks `file.ContentType` (what the **browser says** the file is) ↔ the file's real contents | Declared type = real type | A renamed file (e.g. `.exe` → `.pdf`) passes the check; harmless here because OpenAI rejects it, but stricter apps check the file's first bytes | Nothing | ✅ |
 | 47 | `HealthController` (`GET /api/health` → `{"status":"ok"}`) ↔ whatever monitors the app (hosting platform, uptime checks, deploy scripts) | "Healthy" meaning the app can do its job | It only proves the web server is running: SQL Server, rules files or OpenAI can all be broken while it says "ok". ASP.NET's health-check feature could add a DB check | Nothing | ✅ |
 | 48 | `ClassifyController` (no line items → **400**) ↔ `InvoiceExtractionService` (no line items → exception) | An invoice must have at least one line | (Double guard) an empty invoice from extraction fails early; one sent straight to classify is rejected before any AI cost | Both checks | ✅ |
+
+## Frontend: startup and routing
+
+| # | These must agree… | …on | If they don't | Guarded by | Status |
+|---|---|---|---|---|---|
+| 49 | `provideAppInitializer` in `app.config.ts` (loads all invoices via `InvoiceStore.loadInvoices` → `GET /api/invoices` before the first page shows) ↔ `invoiceExistsGuard` (checks "does this ID exist?" instantly, without waiting) | The data is always loaded before any route or guard runs | If the guard ran first, every detail link would bounce to the grid. And if the backend is down at startup, the store is empty, so every detail link bounces anyway | The initializer (commented in both files) | ✅ |
+| 50 | Paths in `app.routes.ts` (`dashboard`, `invoices`, `invoices/:id`, `upload`) ↔ every `routerLink` (`app.html` nav, links inside pages) | The exact path strings | Rename a route and its links quietly fall through to the `'**'` catch-all, landing on the dashboard with no error | Nothing automatic | ✅ / 🔜 links inside pages (chunk 15) |
+| 51 | Route order in `app.routes.ts` ↔ the `'**'` wildcard | Routes match top-down, first match wins, so `'**'` must stay last | Move it up and it swallows every URL: every page becomes the dashboard | Nothing automatic | ✅ |
+| 52 | `withComponentInputBinding()` in `app.config.ts` ↔ route parameter `:id` ↔ an input named `id` on `InvoiceDetailComponent` | The parameter name | Rename `:id` (or the input) on one side only and the detail page gets no ID | Nothing automatic | ✅ / 🔜 confirm the input in chunk 15 |
 
 ## Backend ↔ outside world (formats)
 
@@ -219,8 +228,8 @@ Not file-to-file contracts, but the CIS reasoning the code is built around. Expe
 - ✅ `appsettings.json` keys ↔ options classes: Rules (#23) and OpenAI (#25, #26) done; see the binding itself in chunk 9
 - ✅ Controller routes: see #42 (confirm the Angular `*-api.service.ts` URLs in chunk 13)
 - 🔜 C# `StoredInvoice` ↔ Angular `stored-invoice.model.ts` (chunk 13)
-- 🔜 `app.routes.ts` ↔ feature components ↔ `routerLink`s (chunks 12, 15)
-- ✅ CORS origin ↔ Angular dev server port: see #38 (confirm the Angular side in chunk 12)
+- ✅ `app.routes.ts` ↔ `routerLink`s: see #50, #51 (links inside pages to confirm in chunk 15)
+- ✅ CORS origin ↔ Angular dev server port: see #38 (confirmed: default 4200)
 
 ---
 
@@ -249,3 +258,6 @@ Not file-to-file contracts, but the CIS reasoning the code is built around. Expe
 21. During classification, OpenAI answers fine but SQL Server is down. What status code does the caller get, and why didn't the developer catch that error?
 22. A user uploads a 20 MB scan. What happens, which line causes it, and does the controller's code run at all?
 23. The monitoring dashboard shows `/api/health` green all day, yet every classification fails. Name two things that could be wrong.
+24. You start the Angular app but forgot to start the API. What do you see on the dashboard, and what happens when you click into an invoice?
+25. Someone moves `{ path: '**', redirectTo: 'dashboard' }` to the top of the routes list. What does every page now show?
+26. A teammate renames the route `invoices/:id` to `invoices/:invoiceId`. Nothing errors. What stops working?

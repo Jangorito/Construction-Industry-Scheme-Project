@@ -2,9 +2,18 @@ import { Routes } from '@angular/router';
 
 import { invoiceExistsGuard } from './core/guards/invoice-exists.guard';
 
-// Real routes, a deliberate improvement over the mockup, which had no URL
-// state at all (a single state.view field switched between 4 sc-if blocks).
-// There's no URL state to preserve from the original, so this is free.
+// Summary:
+// URL → page map. Pages are lazy-loaded (loadComponent), so each page's code
+// is only downloaded the first time it's visited.
+// ''             → redirect to /dashboard (bare address)
+// /dashboard     → DashboardComponent
+// /invoices      → InvoiceGridComponent
+// /invoices/:id  → InvoiceDetailComponent, guarded by invoiceExistsGuard:
+//                  unknown ID → redirect to /invoices (relies on the invoices
+//                  already being loaded by app.config.ts's initializer)
+// /upload        → UploadComponent
+// '**'           → anything else → /dashboard. Must stay last: routes match top-down.
+
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
   {
