@@ -16,5 +16,5 @@ Frontend (src/web/src/app)
 
 ✅ Bootstrap: main.ts, app.config.ts, app.ts/.html, app.routes.ts
 ✅ core/models, then core/services
-core/utils (mappers, invoice-calculations), core/state/invoice-store.ts, core/guards, shared/pipes
+✅ core/utils (mappers, invoice-calculations), core/state/invoice-store.ts, core/guards, shared/pipes
 features: invoice-grid, invoice-detail, dashboard, upload1
